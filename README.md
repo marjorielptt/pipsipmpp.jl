@@ -105,6 +105,41 @@ The callback approach is more performant (no automatic annotation needed)
 and is the recommended path for modelling frameworks that already know their
 block structure (e.g. time steps in energy system models).
 
+# test_julia_interface.jl
+ 
+Julia mirror of `callbackExample.cpp` using the PIPSIPMpp.jl wrapper.
+Defines the same bordered block-diagonal LP and expects objective = 14.0.
+ 
+## Prerequisites
+ 
+- PIPS-IPM++ compiled with the C interface (`libPIPSIPMCInterface.so`)
+- Julia 1.8+ installed (`curl -fsSL https://install.julialang.org | sh`)
+- MPI installed (OpenMPI or MPICH)
+- Panua license at `$HOME/panua.lic`
+## Setup
+ 
+```bash
+cd wrappers/julia
+ 
+# Install Julia dependencies
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+ 
+# Configure MPI.jl to use the system MPI
+julia --project=. -e '
+using MPIPreferences
+MPIPreferences.use_system_binary()
+'
+```
+ 
+## Run
+ 
+```bash
+export PIPS_LIB_PATH="/path/to/build/PIPS-IPM/Core/Interface/C/libPIPSIPMCInterface.so"
+ 
+mpirun -n 1 julia --project=. test/test_julia_interface.jl
+```
+
+
 ## Contributing
 
 This package is a contribution to the
