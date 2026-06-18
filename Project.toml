@@ -1,10 +1,21 @@
 name = "PIPSIPMpp"
-uuid = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-authors = ["Marjorie Lapointe"]
+uuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 version = "0.1.0"
+authors = ["Marjorie Lapointe"]
 
 [deps]
 Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+MPI = "da04e1cc-30fd-572f-bb4f-1f8673147195"
+MPIPreferences = "3da0fdf6-3ccc-4f1b-acd9-58baa6c99267"
 
 [compat]
-julia = "1.6"
+MPI = "0.20"
+MPIPreferences = "0.1.12"
+julia = "1.8"
+
+[extras]
+MPI = "da04e1cc-30fd-572f-bb4f-1f8673147195"
+Test = "8dfed614-e22c-358a-9942-e5ae1c0f3bde"
+
+[targets]
+test = ["MPI", "Test"]
