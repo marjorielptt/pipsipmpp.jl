@@ -1,6 +1,6 @@
 # PIPSIPMpp.jl
 
-Julia wrapper for the [PIPS-IPM++](https://gitlab.com/pips-ipmpp/pips-ipmpp)
+Julia wrapper for the [PIPS-IPM++](https://gitlab.com/marjorielptt/pips-ipmpp)
 parallel interior-point solver, via the C API defined in `PIPSIPMCInterface.h`.
 
 ## Installation
@@ -146,4 +146,4 @@ This package is a contribution to the
 [PEREGRINE Hackathon 2026](https://pips2026@zib.de).
 The C API it wraps lives at
 `PIPS-IPM/Core/Interface/C/PIPSIPMCInterface.h`
-in the [PIPS-IPM++ repository](https://gitlab.com/pips-ipmpp/pips-ipmpp).
+in the [PIPS-IPM++ repository](https://gitlab.com/marjorielptt/pips-ipmpp).
