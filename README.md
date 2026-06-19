@@ -1,6 +1,6 @@
 # Julia interface for the PIPS-IPM++ solver
 
-By using this extension, you will be able to call the solver [PIPS-IPM++](https://gitlab.com/marjorielptt/pips-ipmpp) from a Julia code.
+By using this extension, you will be able to call the solver [PIPS-IPM++](https://gitlab.com/marjorielptt/pips-ipmpp) from your Julia code.
 
 This wrapper is based on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
 
