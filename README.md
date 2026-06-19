@@ -1,24 +1,41 @@
-# PIPSIPMpp.jl
+# Julia wrapper for the PIPS-IPM++ solver
 
-Julia wrapper for the [PIPS-IPM++](https://gitlab.com/marjorielptt/pips-ipmpp)
-parallel interior-point solver, via the C API defined in `PIPSIPMCInterface.h`.
+By using this extension, you will be able to call the solver [PIPS-IPM++](https://gitlab.com/marjorielptt/pips-ipmpp) from a Julia code.
+
+This wrapper is based on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
 
 ## Installation
+
+### Requirements
+
+- Compile PIPS-IPM++ with the C interface (`libPIPSIPMCInterface.so`)
+- Install MPI (OpenMPI or MPICH)
+- Install Julia 1.8+ : `curl -fsSL https://install.julialang.org | sh`
+- Get a Panua license and put the `panua.lic`file  at `$HOME/panua.lic`
+
+### Setup
+ 
+```bash
+cd wrappers/julia
+ 
+# Install Julia dependencies
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+ 
+# Configure MPI.jl to use the system MPI
+julia --project=. -e '
+using MPIPreferences
+MPIPreferences.use_system_binary()
+'
+```
 
 ```julia
 using Pkg
 Pkg.add(url="https://gitlab.com/marjorielptt/PIPSIPMpp.jl")
 ```
 
-## Requirements
+### Usage
 
-- PIPS-IPM++ compiled with the C interface (`libPIPSIPMCInterface.so`)
-- MPI installed (OpenMPI or MPICH)
-- Set `ENV["PIPS_LIB_PATH"]` to point to `libPIPSIPMCInterface.so`
-
-## Usage
-
-### Callback-based API (direct, high-performance)
+#### Callback-based API (direct, high-performance)
 
 ```julia
 using MPI, PIPSIPMpp
@@ -50,19 +67,7 @@ PIPSIPMpp.tree_destroy(tree)
 MPI.Finalize()
 ```
 
-### File-based API (MPS + DEC)
-
-```julia
-using PIPSIPMpp
-
-obj, primal, dual_eq, dual_ineq = PIPSIPMpp.solve_from_files(
-    "model.mps", "model.dec";
-    blocks = 32
-)
-println("Objective: $obj")
-```
-
-### JuMP / MOI interface
+#### JuMP / MOI interface
 
 ```julia
 using JuMP
@@ -79,71 +84,24 @@ set_attribute(model, "cpus",   4)
 optimize!(model)
 is_solved_and_feasible(model) && println("Objective: ", objective_value(model))
 ```
+ 
+#### A callbacks file example : test_julia_interface.jl
+ 
+[test_julia_interface.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl/-/blob/main/test/test_julia_interface.jl?ref_type=heads) is a Julia mirror of [callbackExample.cpp](https://gitlab.com/marjorielptt/pips-ipmpp/-/blob/main/PIPS-IPM/Drivers/CallbackExample/callbackExample.cpp?ref_type=heads) using the Julia interface of PIPS-IPM++.
 
-## Architecture
-
-```
-PIPSIPMpp.jl
-├── src/
-│   ├── PIPSIPMpp.jl       ← package entry point, re-exports everything
-│   ├── CInterface.jl      ← low-level ccall wrappers around PIPSIPMCInterface.h
-│   ├── Callbacks.jl       ← Julia types and helpers for building C callbacks
-│   ├── MOIWrapper.jl      ← MathOptInterface / JuMP Optimizer
-│   └── FileInterface.jl   ← solve_from_files() high-level helper
-└── test/
-    ├── runtests.jl
-    └── test_julia_interface.jl  ← Julia mirror of callbackExample.cpp
-```
-
-## Relationship to pipstools
-
-This wrapper uses the **callback-based API** — the user provides the block
-structure directly in memory. This is different from the pipstools pipeline
-which detects block structure automatically from MPS files.
-
-The callback approach is more performant (no automatic annotation needed)
-and is the recommended path for modelling frameworks that already know their
-block structure (e.g. time steps in energy system models).
-
-# test_julia_interface.jl
- 
-Julia mirror of `callbackExample.cpp` using the PIPSIPMpp.jl wrapper.
-Defines the same bordered block-diagonal LP and expects objective = 14.0.
- 
-## Prerequisites
- 
-- PIPS-IPM++ compiled with the C interface (`libPIPSIPMCInterface.so`)
-- Julia 1.8+ installed (`curl -fsSL https://install.julialang.org | sh`)
-- MPI installed (OpenMPI or MPICH)
-- Panua license at `$HOME/panua.lic`
-## Setup
- 
-```bash
-cd wrappers/julia
- 
-# Install Julia dependencies
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
- 
-# Configure MPI.jl to use the system MPI
-julia --project=. -e '
-using MPIPreferences
-MPIPreferences.use_system_binary()
-'
-```
- 
-## Run
+It defines the same bordered block-diagonal LP and expects **objective = 14**.
  
 ```bash
 export PIPS_LIB_PATH="/path/to/build/PIPS-IPM/Core/Interface/C/libPIPSIPMCInterface.so"
  
-mpirun -n 1 julia --project=. test/test_julia_interface.jl
+mpirun -n 2 julia --project=. test/test_julia_interface.jl
 ```
 
-
-## Contributing
+## Contribution
 
 This package is a contribution to the
 [PEREGRINE Hackathon 2026](https://pips2026@zib.de).
-The C API it wraps lives at
-`PIPS-IPM/Core/Interface/C/PIPSIPMCInterface.h`
-in the [PIPS-IPM++ repository](https://gitlab.com/marjorielptt/pips-ipmpp).
+
+**Author :** Marjorie Lapointe
+**Language :** Julia 
+**Last version :** June 2026
