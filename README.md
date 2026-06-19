@@ -8,30 +8,56 @@ This wrapper is based on the [C interace](https://gitlab.com/marjorielptt/pips-i
 
 ### Requirements
 
-- Compile PIPS-IPM++ with the C interface (`libPIPSIPMCInterface.so`)
+- Compile PIPS-IPM++ with the C interface :
+```bash
+# Clone the repository
+git clone https://gitlab.com/marjorielptt/pips-ipmpp.git
+cd pips-ipmpp
+
+# Create and enter the build directory
+mkdir build
+cd build
+
+# Configure
+cmake .. -DCMAKE_BUILD_TYPE=Release
+
+# Compile the C interface shared library
+make PIPSIPMCInterface
+```
+
 - Install MPI (OpenMPI or MPICH)
-- Install Julia 1.8+ : `curl -fsSL https://install.julialang.org | sh`
-- Get a Panua license and put the `panua.lic`file  at `$HOME/panua.lic`
+- Install Julia : `curl -fsSL https://install.julialang.org | sh`
+- Request a MA57, MA27, MA30 or Panua-Pardiso license like explained in the [PIPS-IPM++ documentation](https://pips-ipmpp.gitlab.io/COMPILE.html).
 
 ### Setup
- 
+
+- Install the Julia interface :
+
 ```bash
-cd wrappers/julia
- 
+cd pips-ipmpp/wrappers/julia
+
 # Install Julia dependencies
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
- 
-# Configure MPI.jl to use the system MPI
+
+# Configure MPI.jl to use the system MPI 
 julia --project=. -e '
 using MPIPreferences
 MPIPreferences.use_system_binary()
 '
 ```
 
-```julia
-using Pkg
-Pkg.add(url="https://gitlab.com/marjorielptt/PIPSIPMpp.jl")
+- Set the library path and run your file :
+
+```bash
+# Point Julia to the compiled C library
+export PIPS_LIB_PATH="$(pwd)/../../build/PIPS-IPM/Core/Interface/C/libPIPSIPMCInterface.so"
+
+# Run your file
+mpirun -n nb_processes \
+  -x PIPS_LIB_PATH \
+  julia --project=. your_file.jl
 ```
+With n the amount of processes you want to solve the model on.
 
 ### Usage
 
