@@ -57,7 +57,6 @@ mpirun -n nb_processes \
   -x PIPS_LIB_PATH \
   julia --project=. your_file.jl
 ```
-With n the amount of processes you want to solve the model on.
 
 ### Usage
 
