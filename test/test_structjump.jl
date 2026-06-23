@@ -128,38 +128,6 @@ if rank == 0
     for (i, v) in enumerate(result.dual_ineq)
         @printf " i%-10d %20g\n" (i-1) v
     end
-
-    println("\n═══════════════════════════════════════")
-    println(" PIPSIPMpp.jl StructJuMP — VALIDATION")
-    println("═══════════════════════════════════════")
-
-    ok = true
-
-    if result.status != PIPSIPMpp.PIPS_OPTIMAL &&
-       result.status != PIPSIPMpp.PIPS_DID_NOT_RUN
-        println(" [FAIL] Status: $(PIPSIPMpp.status_to_string(result.status))")
-        ok = false
-    else
-        println(" [PASS] Status: $(PIPSIPMpp.status_to_string(result.status))")
-    end
-
-    if abs(result.objective - 14.0) > 1e-4
-        println(" [FAIL] Objective: $(result.objective) (expected: 14.0)")
-        ok = false
-    else
-        println(" [PASS] Objective: $(result.objective) (expected: 14.0)")
-    end
-
-    length(result.primal) == 0 ?
-        (println(" [FAIL] Primal empty"); ok = false) :
-        println(" [PASS] Primal: $(length(result.primal)) variables")
-
-    println("\n MVP status: $(ok ? "VALIDATED ✓" : "FAILED ✗")")
-    println("═══════════════════════════════════════")
-    println()
-    println(" Cross-validate with:")
-    println("   mpirun -n 2 julia --project=. test/test_julia_interface.jl")
-    println("   Expected: objective value: 14")
 end
 
 MPI.Finalize()

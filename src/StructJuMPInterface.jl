@@ -547,8 +547,6 @@ function solve_structured(m::StructuredModel;
         tree_destroy(tree)
     end
 
-    @info "Status: $(status_to_string(status))  Objective: $objective"
-
     return (
         objective = objective,
         primal    = primal,
