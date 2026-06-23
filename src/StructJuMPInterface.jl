@@ -173,8 +173,6 @@ linking data.
 function extract_all(m::StructuredModel)
     children  = StructJuMP.getchildren(m)
     block_ids = sort(collect(keys(children)))
-    num_blocks = length(block_ids)
-    root_model = m
 
     # node id (0 = root) -> model
     node_models = Dict{Int,StructuredModel}(0 => m)
@@ -182,30 +180,17 @@ function extract_all(m::StructuredModel)
         node_models[id] = children[id]
     end
 
-    # node id -> (variable index -> 0-based column)
-    col_of = Dict{Int,Dict{Int,Int}}()
+    # Per-node columns, cost and bounds.
+    col_dict = Dict{Int,Dict{Int,Int}}()                 # node -> (varidx -> 0-based col)
+    num_col  = Dict{Int,Int}()
+    col_cost = Dict{Int,Vector{Float64}}()
+    col_low  = Dict{Int,Vector{Float64}}()
+    col_upp  = Dict{Int,Vector{Float64}}()
     for (nid, mod) in node_models
         vidx = sort(collect(keys(mod.variables)))
-        col_of[nid] = Dict(v => i - 1 for (i, v) in enumerate(vidx))
-    end
-
-    # Which node owns a variable reference?  Returns (node_id, 0-based column).
-    function locate(vref)
-        for (nid, mod) in node_models
-            if vref.model === mod
-                return nid, col_of[nid][vref.idx]
-            end
-        end
-        error("Variable $(vref) does not belong to this StructJuMP tree")
-    end
-
-    # Cost & bounds for one node's variables.
-    function node_columns(mod::StructuredModel)
-        vidx = sort(collect(keys(mod.variables)))
         n = length(vidx)
-        cost  = zeros(Float64, n)
-        lower = fill(-Inf, n)
-        upper = fill( Inf, n)
+        col_dict[nid] = Dict(v => i - 1 for (i, v) in enumerate(vidx))
+        cost = zeros(Float64, n); lower = fill(-Inf, n); upper = fill(Inf, n)
         pos = Dict(v => i for (i, v) in enumerate(vidx))
         for (i, v) in enumerate(vidx)
             info = mod.variables[v].info
@@ -216,75 +201,90 @@ function extract_all(m::StructuredModel)
         for (vref, coef) in mod.objective_function.terms
             haskey(pos, vref.idx) && (cost[pos[vref.idx]] += sgn * coef)
         end
-        return n, cost, lower, upper
+        num_col[nid] = n; col_cost[nid] = cost; col_low[nid] = lower; col_upp[nid] = upper
     end
 
-    # A root constraint is linking iff it references a non-root variable.
-    function is_linking(con)
-        for (vref, _) in con.func.terms
-            vref.model === root_model || return true
+    block_of(vref) = vref.model === m ? 0 :
+        only(nid for (nid, mod) in node_models if vref.model === mod)
+    col_of(vref) = col_dict[block_of(vref)][vref.idx]
+
+    is_linking(con) = any(vref.model !== m for (vref, _) in con.func.terms)
+
+    # A constraint belongs to the node it is declared on; a root constraint that
+    # references child variables is a global linking row.
+    local_cons = Dict{Int,Vector{Any}}(nid => [] for nid in keys(node_models))
+    link_cons  = Any[]
+    for (nid, mod) in node_models
+        for (_, con) in sort(collect(mod.constraints), by = x -> x[1])
+            terms = Tuple{Any,Float64}[(vref, Float64(c)) for (vref, c) in con.func.terms]
+            lo, hi, iseq = _row_bounds(con.set, Float64(con.func.constant))
+            if nid == 0 && is_linking(con)
+                push!(link_cons, (terms, lo, hi, iseq))
+            else
+                push!(local_cons[nid], (terms, lo, hi, iseq))
+            end
         end
-        return false
     end
 
-    # Collect the linking constraints first — every node needs them for Bl/Dl.
-    link_eq   = Tuple{Vector{Tuple{Any,Float64}},Float64}[]            # (terms, rhs)
-    link_ineq = Tuple{Vector{Tuple{Any,Float64}},Float64,Float64}[]    # (terms, lo, hi)
-    for (_, con) in sort(collect(root_model.constraints), by=x->x[1])
-        is_linking(con) || continue
-        terms = Tuple{Any,Float64}[(vref, Float64(coef)) for (vref, coef) in con.func.terms]
-        lo, hi, iseq = _row_bounds(con.set, Float64(con.func.constant))
-        iseq ? push!(link_eq, (terms, hi)) : push!(link_ineq, (terms, lo, hi))
-    end
+    return _assemble(block_ids, num_col, col_cost, col_low, col_upp,
+                     block_of, col_of, local_cons, link_cons)
+end
 
-    # Build one node's local matrices (A/B/C/D) and its linking portion (Bl/Dl).
+"""
+    _assemble(block_ids, num_col, col_cost, col_lower, col_upper,
+              block_of, col_of, local_cons, link_cons) -> StructJuMPAllData
+
+Front-end-independent core: builds the per-node `NodeData` and the global linking
+data from an abstract description. Shared by the StructJuMP (`extract_all`) and
+MOI (`Optimizer`) paths.
+
+  * `block_of(v)`     — node id owning variable `v` (0 = root)
+  * `col_of(v)`       — 0-based column of `v` within its owning node
+  * `local_cons[nid]` — Vector of `(terms, lo, hi, iseq)` local to node `nid`
+  * `link_cons`       — Vector of `(terms, lo, hi, iseq)` global linking rows
+  * `terms`           — Vector of `(variable, coefficient)`
+
+`A`/`C` collect coefficients on root (first-stage) variables; `B`/`D` on the
+node's own variables; `Bl`/`Dl` the node's columns within each linking row.
+"""
+function _assemble(block_ids, num_col, col_cost, col_lower, col_upper,
+                   block_of, col_of, local_cons, link_cons)
+    link_eq   = [(t, hi)     for (t, lo, hi, iseq) in link_cons if iseq]
+    link_ineq = [(t, lo, hi) for (t, lo, hi, iseq) in link_cons if !iseq]
+
     function build_node(nid::Int)
-        mod = node_models[nid]
-        n, cost, lower, upper = node_columns(mod)
-
-        eqA = Vector{Tuple{Int,Float64}}[]   # cols into root vars
-        eqB = Vector{Tuple{Int,Float64}}[]   # cols into own vars
+        eqA = Vector{Tuple{Int,Float64}}[]; eqB = Vector{Tuple{Int,Float64}}[]
         eq_rhs = Float64[]
-        iqC = Vector{Tuple{Int,Float64}}[]
-        iqD = Vector{Tuple{Int,Float64}}[]
-        iq_lo = Float64[]
-        iq_hi = Float64[]
+        iqC = Vector{Tuple{Int,Float64}}[]; iqD = Vector{Tuple{Int,Float64}}[]
+        iq_lo = Float64[]; iq_hi = Float64[]
 
-        for (_, con) in sort(collect(mod.constraints), by=x->x[1])
-            nid == 0 && is_linking(con) && continue   # handled as linking rows
-
-            a_row = Tuple{Int,Float64}[]   # coefficients on root variables
-            b_row = Tuple{Int,Float64}[]   # coefficients on own (block) variables
-            for (vref, coef) in con.func.terms
-                onid, ocol = locate(vref)
-                if onid == 0
-                    push!(a_row, (ocol, Float64(coef)))
-                elseif onid == nid
-                    push!(b_row, (ocol, Float64(coef)))
+        for (terms, lo, hi, iseq) in local_cons[nid]
+            a_row = Tuple{Int,Float64}[]   # coefficients on root (first-stage) variables
+            b_row = Tuple{Int,Float64}[]   # coefficients on this node's own variables
+            for (v, c) in terms
+                ob = block_of(v)
+                if ob == 0
+                    push!(a_row, (col_of(v), c))
+                elseif ob == nid
+                    push!(b_row, (col_of(v), c))
                 else
-                    error("Block $nid constraint references variables of block $onid")
+                    error("Constraint local to node $nid references block $ob")
                 end
             end
-
-            lo, hi, iseq = _row_bounds(con.set, Float64(con.func.constant))
             if iseq
                 push!(eqA, a_row); push!(eqB, b_row); push!(eq_rhs, hi)
             else
-                push!(iqC, a_row); push!(iqD, b_row)
-                push!(iq_lo, lo);  push!(iq_hi, hi)
+                push!(iqC, a_row); push!(iqD, b_row); push!(iq_lo, lo); push!(iq_hi, hi)
             end
         end
 
-        # This node's columns within each global linking row.
         Bl_rows = Vector{Tuple{Int,Float64}}[
-            [(locate(v)[2], c) for (v, c) in terms if v.model === mod]
-            for (terms, _) in link_eq]
+            [(col_of(v), c) for (v, c) in t if block_of(v) == nid] for (t, _) in link_eq]
         Dl_rows = Vector{Tuple{Int,Float64}}[
-            [(locate(v)[2], c) for (v, c) in terms if v.model === mod]
-            for (terms, _, _) in link_ineq]
+            [(col_of(v), c) for (v, c) in t if block_of(v) == nid] for (t, _, _) in link_ineq]
 
         return NodeData(
-            n, cost, lower, upper,
+            num_col[nid], col_cost[nid], col_lower[nid], col_upper[nid],
             length(eq_rhs), eq_rhs,
             length(iq_lo),  iq_lo, iq_hi,
             build_csr(eqA), build_csr(eqB),
@@ -297,7 +297,7 @@ function extract_all(m::StructuredModel)
     blocks = NodeData[build_node(id) for id in block_ids]
 
     return StructJuMPAllData(
-        num_blocks,
+        length(block_ids),
         length(link_eq),   [r[2] for r in link_eq],
         length(link_ineq), [r[2] for r in link_ineq], [r[3] for r in link_ineq],
         root, blocks,
@@ -514,7 +514,21 @@ function solve_structured(m::StructuredModel;
     for (k, b) in enumerate(data.blocks)
         @info "  Block $k: $(b.num_col) vars, $(b.num_eq) eq, $(b.num_ineq) ineq"
     end
+    @info "Creating PIPS tree ($(data.num_blocks) blocks)..."
 
+    return _solve_assembled(data; presolve = presolve, scaler = scaler)
+end
+
+"""
+    _solve_assembled(data::StructJuMPAllData; presolve=false, scaler="geometricmean")
+
+Hands an already-assembled `StructJuMPAllData` to PIPS-IPM++ and returns a named
+tuple `(objective, primal, dual_eq, dual_ineq, status)`. Shared by
+`solve_structured` and the MOI `Optimizer`.
+"""
+function _solve_assembled(data::StructJuMPAllData;
+                          presolve::Bool=false,
+                          scaler::String="geometricmean")
     all_vec   = [data]
     ud_ptr    = Ptr{Cvoid}(pointer_from_objref(all_vec[1]))
     cb_raw    = _make_sj_callbacks_raw(ud_ptr)
@@ -524,8 +538,6 @@ function solve_structured(m::StructuredModel;
 
     set_option("PRESOLVE", presolve)
     !isempty(scaler) && set_option("SCALER", scaler)
-
-    @info "Creating PIPS tree ($(data.num_blocks) blocks)..."
 
     # GC.@preserve keeps the data and callback structs alive while PIPS holds
     # and dereferences these raw pointers during the solve.
@@ -537,7 +549,6 @@ function solve_structured(m::StructuredModel;
             Ptr{Cvoid}(pointer_from_objref(block_ref))
         )
         solver = solver_create(tree)
-        @info "Solving..."
         status    = solve(solver)
         objective = get_objective(solver)
         primal    = get_primal(solver)

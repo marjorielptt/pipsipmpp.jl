@@ -83,7 +83,12 @@ b2 = StructuredModel(parent=m, id=2)
 @variable(b2, z[1:4] >= 0)
 
 # Eq: A id=2 = [[2,0],[0,4]] on x, B id=2 = [[0,..],[3,..]] on z, rhs = [2,7]
-@constraint(b2, b2_eq1, 2x[1]              == 2.0)   # B row is 0*z (structural zero)
+# Row 0 is `2x0 + 0*z0 = 2`: JuMP prunes the 0*z0 term, so we inject the structural
+# zero directly into the affine expression to match matEqStage2 id=2 in
+# callbackExample.cpp (it fixes the dual of this redundant equality).
+b2_eq1_expr = 2x[1] + 0.0
+b2_eq1_expr.terms[z[1]] = 0.0
+@constraint(b2, b2_eq1, b2_eq1_expr == 2.0)
 @constraint(b2, b2_eq2,        4x[2] + 3z[2] == 7.0)
 
 # Ineq: C id=2 = [2,0] on x, D id=2 = [3,0,0,0] on z, rhs = 5
