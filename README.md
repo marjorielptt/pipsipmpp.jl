@@ -1,8 +1,12 @@
 # Julia interface for the PIPS-IPM++ solver
 
-By using this extension, you will be able to call the [PIPS-IPM++ solver](https://gitlab.com/marjorielptt/pips-ipmpp) from your Julia code.
+By using this extension, you can call the [PIPS-IPM++ solver](https://gitlab.com/marjorielptt/pips-ipmpp) from your Julia code.
 
-This wrapper is based on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
+It exposes PIPS-IPM++ through two APIs :
+- a JuMP drop-in solver (the idiomatic way)
+- a StructJuMP interface (for declaring the block structure explicitely)
+
+Both are built on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
 
 ## Installation
 
@@ -46,67 +50,107 @@ MPIPreferences.use_system_binary()
 '
 ```
 
-- Set the library path and run your file :
+### Running
 
 ```bash
 # Point Julia to the compiled C library
 export PIPS_LIB_PATH="$(pwd)/../../build/PIPS-IPM/Core/Interface/C/libPIPSIPMCInterface.so"
 
 # Run your file
-mpirun -n nb_processes \
+mpirun -n <nb_processes> \
   -x PIPS_LIB_PATH \
   julia --project=. your_file.jl
 ```
 
-#### A callbacks file example : test_julia_interface.jl
- 
- To be sure that you installed the interface correctly, please run the following test file. 
+## Usage
 
-[test_julia_interface.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl/-/blob/main/test/test_julia_interface.jl?ref_type=heads) is a Julia mirror of the C++ file [callbackExample.cpp](https://gitlab.com/marjorielptt/pips-ipmpp/-/blob/main/PIPS-IPM/Drivers/CallbackExample/callbackExample.cpp?ref_type=heads) using the Julia interface of PIPS-IPM++.
+### A. JuMP drop-in solver 
 
-It defines the same block-diagonal LP and expects **objective = 14**.
- 
-```bash
-export PIPS_LIB_PATH="/path/to/build/PIPS-IPM/Core/Interface/C/libPIPSIPMCInterface.so"
- 
-mpirun -n 2 julia --project=. test/test_julia_interface.jl
-```
-
-### Usage
-
-#### Typical callbacks file
-
-Here is a typical callbacks file that you can write in Julia :
+Build an ordinary flat JuMP model with `Model(PIPSIPMpp.Optimizer)`, and declare the block of each non-root variable with the `VariableBlock` attribute (`0` = root/first stage, `k` = block `k`, which is the default).
 
 ```julia
-using MPI, PIPSIPMpp
-
+using JuMP, MPI
+import PIPSIPMpp
 MPI.Init()
 
-# Define your callbacks
-cb_n = @cfunction(...) # number of variables per block
-# ... other callbacks ...
+model = Model(PIPSIPMpp.Optimizer)
 
-root_cb  = PIPSIPMpp.build_callbacks(cb_n, cb_my, ...)
-block_cb = root_cb
+@variable(model, x[1:2] >= 0)        # root (block 0, default)
+@variable(model, y[1:2] >= 0)        # block 1
+set_attribute.(y, Ref(PIPSIPMpp.VariableBlock()), 1)
 
-tree   = PIPSIPMpp.tree_create(10, root_cb, block_cb)
-solver = PIPSIPMpp.solver_create(tree)
+@constraint(model, 2x[1] == 2)             # root constraint
+@constraint(model, 2x[1] + y[1] == 3)      # couples root x and block-1 y → local to block 1
+@constraint(model, x[1] + y[1] <= 4)       # touches several blocks → linking constraint
+@objective(model, Min, 2x[1] + 2x[2] + 2y[1] + 2y[2])
 
-PIPSIPMpp.set_option("PRESOLVE", false)
-PIPSIPMpp.set_option("SCALER",   "geometricmean")
+optimize!(model)
 
-PIPSIPMpp.solve(solver)
-
-obj    = PIPSIPMpp.get_objective(solver)
-primal = PIPSIPMpp.get_primal(solver)
-println("Objective: $obj")
-
-PIPSIPMpp.solver_destroy(solver)
-PIPSIPMpp.tree_destroy(tree)
+@show termination_status(model)      # OPTIMAL
+@show objective_value(model)
+@show value.(x)
+@show value.(y)
 
 MPI.Finalize()
 ```
+
+Constraints are routed automatically: a constraint touching a single block (plus the root) is local to that block; one touching two or more blocks becomes a linking row.
+
+**Fine control (optional).** Two constraint attributes let you reproduce a given matrix structure exactly:
+
+- `ConstraintBlock` — pin a constraint to a specific node, e.g. a constraint on root variables only that must nonetheless belong to a block:
+  ```julia
+  c = @constraint(model, 2x[1] == 2)
+  set_attribute(c, PIPSIPMpp.ConstraintBlock(), 2)        # force into block 2
+  ```
+- `ConstraintZeroPad` — add variables with a coefficient of 0 (a *structural zero*), since JuMP prunes exact-zero terms:
+  ```julia
+  set_attribute(c, PIPSIPMpp.ConstraintZeroPad(), [index(z[1])])
+  ```
+
+The raw PIPS solution vectors (primal, dual_eq, dual_ineq) are available via:
+
+```julia
+sol = PIPSIPMpp.raw_solution(unsafe_backend(model))
+# sol.objective, sol.primal, sol.dual_eq, sol.dual_ineq, sol.status
+```
+
+### B. StructJuMP 
+
+Build a `StructuredModel`: the root carries the first-stage variables, each child block is created with `parent=` and `id=`, and a constraint stored on the root that references child variables becomes a linking constraint.
+
+```julia
+using StructJuMP, MPI
+import PIPSIPMpp
+MPI.Init()
+
+nBlocks = 2
+m = StructuredModel(num_scenarios=nBlocks)
+
+@variable(m, x[1:2] >= 0)
+@constraint(m, 2x[1] == 2)
+@objective(m, Min, 2x[1] + 2x[2])
+
+for k in 1:nBlocks
+    bl = StructuredModel(parent=m, id=k)
+    @variable(bl, y[1:2] >= 0)
+    @constraint(bl, 2x[1] + y[1] == 3)      # couples parent x and own y
+    @objective(bl, Min, 2y[1] + 2y[2])
+end
+
+# Linking constraint: stored on the root, referencing child variables
+# @constraint(m, x[1] + y_of_block1[1] + y_of_block2[1] <= 4)
+
+result = PIPSIPMpp.solve_structured(m)
+# result.objective, result.primal, result.dual_eq, result.dual_ineq, result.status
+println("Objective: ", result.objective)
+
+MPI.Finalize()
+```
+
+## Appendix — low-level C interface
+
+For advanced users who want to feed PIPS-IPM++ their own matrices directly, `CInterface.jl` wraps the C API one-to-one (`tree_create`, `solver_create`, `solve`, `get_objective`, `get_primal`, …) and the problem is described through C-style callbacks. This is verbose and uses raw pointers; the two APIs above are built on top of it and should be preferred. See [test_julia_interface.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl/-/blob/main/test/test_julia_interface.jl) for a complete callback example.
 
 ## Contribution
 
