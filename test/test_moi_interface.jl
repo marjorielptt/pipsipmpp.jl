@@ -92,6 +92,22 @@ if rank == 0
     println(" x = ", value.(x))
     println(" y = ", value.(y))
     println(" z = ", value.(z))
+
+    ok = true
+
+    if termination_status(model) != MOI.OPTIMAL; ok = false end
+
+    if abs(objective_value(model) - 14.0) > 1e-4; ok = false end
+
+    if !isapprox(value.(x), [1.0, 1.0]; atol = 1e-4); ok = false end
+
+    if isempty(sol.primal); ok = false end
+
+    if isempty(sol.dual_eq); ok = false end
+
+    if isempty(sol.dual_ineq); ok = false end
+
+    println(ok ? "\ntest_moi_interface.jl validated" : "\ntest_moi_interface.jl FAILED")
 end
 
 MPI.Finalize()

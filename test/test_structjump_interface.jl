@@ -133,6 +133,20 @@ if rank == 0
     for (i, v) in enumerate(result.dual_ineq)
         @printf " i%-10d %20g\n" (i-1) v
     end
+
+    ok = true
+
+    if result.status != PIPSIPMpp.PIPS_OPTIMAL && result.status != PIPSIPMpp.PIPS_DID_NOT_RUN; ok = false end
+
+    if abs(result.objective - 14.0) > 1e-4; ok = false end
+
+    if isempty(result.primal); ok = false end
+
+    if isempty(result.dual_eq); ok = false end
+
+    if isempty(result.dual_ineq); ok = false end
+
+    println(ok ? "\ntest_structjump_interface.jl validated" : "\ntest_structjump_interface.jl FAILED")
 end
 
 MPI.Finalize()

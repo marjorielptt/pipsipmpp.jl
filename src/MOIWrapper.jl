@@ -290,6 +290,13 @@ end
 # ── Solve ─────────────────────────────────────────────────────────────────────
 function MOI.optimize!(o::Optimizer)
     data, gtable, colof = _assemble_from_moi(o)
+    # Forward generic PIPS options set via set_attribute(model, "NAME", value).
+    # Dispatch by Julia type: Bool→bool, Integer→int, Float64→double, String→string.
+    # "blocks"/"cpus" are MPI-launch hints, not PIPS options, so they are skipped.
+    for (name, val) in o.options
+        name in ("blocks", "cpus") && continue
+        set_option(name, val)
+    end
     res = _solve_assembled(data; presolve = o.presolve, scaler = o.scaler)
     sgn = (o.sense == MOI.MAX_SENSE) ? -1.0 : 1.0
     o.status    = res.status
