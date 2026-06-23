@@ -56,6 +56,42 @@ function tree_destroy(tree::Ptr{Cvoid})
     ccall((:pips_tree_destroy, _libpips_path[]), Cvoid, (Ptr{Cvoid},), tree)
 end
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# PipsNodeCallbacksRaw layout
+#
+# Must match the C struct PipsNodeCallbacks in PIPSIPMCInterface.h EXACTLY.
+# Each field is a function pointer (Ptr{Cvoid}) or user_data (Ptr{Cvoid}).
+#
+# Order (37 function pointers + 1 user_data):
+#   n, my, myl, mz, mzl,
+#   nnzQ, nnzA, nnzB, nnzBl, nnzC, nnzD, nnzDl,
+#   Q, A, B, Bl, C, D, Dl,
+#   c, b, bl,
+#   clow, cupp, iclow, icupp,
+#   dllow, dlupp, idllow, idlupp,
+#   xlow, xupp, ixlow, ixupp,
+#   ixtyp, objconst,
+#   user_data
+#
+# Source: PIPSIPMCInterface.h :: typedef struct { ... } PipsNodeCallbacks
+# ═══════════════════════════════════════════════════════════════════════════════
+
+struct PipsNodeCallbacksRaw
+    n::Ptr{Cvoid};   my::Ptr{Cvoid};  myl::Ptr{Cvoid}
+    mz::Ptr{Cvoid};  mzl::Ptr{Cvoid}
+    nnzQ::Ptr{Cvoid};  nnzA::Ptr{Cvoid};  nnzB::Ptr{Cvoid};  nnzBl::Ptr{Cvoid}
+    nnzC::Ptr{Cvoid};  nnzD::Ptr{Cvoid};  nnzDl::Ptr{Cvoid}
+    Q::Ptr{Cvoid};   A::Ptr{Cvoid};   B::Ptr{Cvoid};   Bl::Ptr{Cvoid}
+    C::Ptr{Cvoid};   D::Ptr{Cvoid};   Dl::Ptr{Cvoid}
+    c::Ptr{Cvoid};   b::Ptr{Cvoid};   bl::Ptr{Cvoid}
+    clow::Ptr{Cvoid};  cupp::Ptr{Cvoid};  iclow::Ptr{Cvoid};  icupp::Ptr{Cvoid}
+    dllow::Ptr{Cvoid}; dlupp::Ptr{Cvoid}; idllow::Ptr{Cvoid}; idlupp::Ptr{Cvoid}
+    xlow::Ptr{Cvoid};  xupp::Ptr{Cvoid};  ixlow::Ptr{Cvoid};  ixupp::Ptr{Cvoid}
+    ixtyp::Ptr{Cvoid}
+    objconst::Ptr{Cvoid}
+    user_data::Ptr{Cvoid}
+end
+
 # ── Solver ─────────────────────────────────────────────────────────────────────
 
 """

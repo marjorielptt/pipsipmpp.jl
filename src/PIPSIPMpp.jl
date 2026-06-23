@@ -36,6 +36,7 @@ MPI.Finalize()
 module PIPSIPMpp
 
 using Libdl
+using MPI
 
 # ── Load C library ─────────────────────────────────────────────────────────────
 
@@ -57,5 +58,6 @@ end
 
 # ── Include modules ─────────────────────────────────────────────────────────────
 include("CInterface.jl")
+include("StructJuMPInterface.jl")
 
 end # module
