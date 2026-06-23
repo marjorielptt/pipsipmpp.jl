@@ -2,9 +2,10 @@
 
 By using this extension, you can call the [PIPS-IPM++ solver](https://gitlab.com/marjorielptt/pips-ipmpp) from your Julia code.
 
-It exposes PIPS-IPM++ through two APIs :
+It exposes PIPS-IPM++ through three APIs :
 - a JuMP drop-in solver (the idiomatic way)
 - a StructJuMP interface (for declaring the block structure explicitely)
+- a one-to-one wrapper of the C interface (callbacks files)
 
 Both are built on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
 
@@ -148,7 +149,7 @@ println("Objective: ", result.objective)
 MPI.Finalize()
 ```
 
-## Appendix — low-level C interface
+### C. Low-level C interface
 
 For advanced users who want to feed PIPS-IPM++ their own matrices directly, `CInterface.jl` wraps the C API one-to-one (`tree_create`, `solver_create`, `solve`, `get_objective`, `get_primal`, …) and the problem is described through C-style callbacks. This is verbose and uses raw pointers; the two APIs above are built on top of it and should be preferred. See [test_julia_interface.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl/-/blob/main/test/test_julia_interface.jl) for a complete callback example.
 
