@@ -5,7 +5,7 @@ By using this extension, you can call the [PIPS-IPM++ solver](https://gitlab.com
 It exposes PIPS-IPM++ through three APIs :
 - a JuMP drop-in solver (the idiomatic way)
 - a StructJuMP interface (for declaring the block structure explicitely)
-- a one-to-one wrapper of the C interface (callbacks files)
+- a one-to-one wrapper of the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) (callbacks files)
 
 Both are built on the [C interace](https://gitlab.com/marjorielptt/pips-ipmpp/-/tree/main/PIPS-IPM/Core/Interface/C?ref_type=heads) of PIPS-IPM++.
 
