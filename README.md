@@ -95,27 +95,6 @@ optimize!(model)
 MPI.Finalize()
 ```
 
-Constraints are routed automatically: a constraint touching a single block (plus the root) is local to that block; one touching two or more blocks becomes a linking row.
-
-**Fine control (optional).** Two constraint attributes let you reproduce a given matrix structure exactly:
-
-- `ConstraintBlock` — pin a constraint to a specific node, e.g. a constraint on root variables only that must nonetheless belong to a block:
-  ```julia
-  c = @constraint(model, 2x[1] == 2)
-  set_attribute(c, PIPSIPMpp.ConstraintBlock(), 2)        # force into block 2
-  ```
-- `ConstraintZeroPad` — add variables with a coefficient of 0 (a *structural zero*), since JuMP prunes exact-zero terms:
-  ```julia
-  set_attribute(c, PIPSIPMpp.ConstraintZeroPad(), [index(z[1])])
-  ```
-
-The raw PIPS solution vectors (primal, dual_eq, dual_ineq) are available via:
-
-```julia
-sol = PIPSIPMpp.raw_solution(unsafe_backend(model))
-# sol.objective, sol.primal, sol.dual_eq, sol.dual_ineq, sol.status
-```
-
 ### B. StructJuMP 
 
 Build a `StructuredModel`: the root carries the first-stage variables, each child block is created with `parent=` and `id=`, and a constraint stored on the root that references child variables becomes a linking constraint.
