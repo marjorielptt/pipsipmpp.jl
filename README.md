@@ -39,7 +39,7 @@ make PIPSIPMCInterface
 - Install the Julia interface :
 
 ```bash
-cd pips-ipmpp/Core/Interface/Julia
+cd pips-ipmpp/wrappers/julia
 
 # Install Julia dependencies
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
