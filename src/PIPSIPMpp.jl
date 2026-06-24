@@ -59,7 +59,7 @@ end
 # ── Include modules ─────────────────────────────────────────────────────────────
 include("CInterface.jl")
 include("StructJuMPInterface.jl")
-include("MOIWrapper.jl")
+include("MOIInterface.jl")
 include("DecReader.jl")
 
 end # module

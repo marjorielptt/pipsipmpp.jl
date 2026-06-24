@@ -1,5 +1,5 @@
 """
-    MOIWrapper.jl
+    MOIInterface.jl
 
 A MathOptInterface optimizer exposing PIPS-IPM++ as a (point-1) drop-in solver:
 
