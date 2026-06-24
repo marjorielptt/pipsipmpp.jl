@@ -60,5 +60,6 @@ end
 include("CInterface.jl")
 include("StructJuMPInterface.jl")
 include("MOIWrapper.jl")
+include("DecReader.jl")
 
 end # module
