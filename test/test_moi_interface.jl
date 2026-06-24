@@ -21,7 +21,7 @@ using Printf
 
 rank = MPI.Comm_rank(MPI.COMM_WORLD)
 
-# ── Flat JuMP model ───────────────────────────────────────────────────────────
+# Flat JuMP model
 model = Model(PIPSIPMpp.Optimizer)
 
 @variable(model, x[1:2] >= 0)        # root (first stage) — block 0 (default)
@@ -37,7 +37,7 @@ set_attribute.(z, Ref(PIPSIPMpp.VariableBlock()), 2)
 @constraint(model, 7x[2] == 7.0)
 @constraint(model, 2x[1] <= 5.0)
 
-# Block 1 constraints (root + block-1 variables → local to block 1)
+# Block 1 constraints (root + block-1 variables -> local to block 1)
 @constraint(model, 2x[1] + y[1] == 3.0)
 @constraint(model, 5x[2] + 2y[2] == 7.0)
 @constraint(model, 2x[1] + 3y[1] <= 5.0)
@@ -53,18 +53,18 @@ set_attribute(b2_eq1, PIPSIPMpp.ConstraintZeroPad(), [index(z[1])])
 @constraint(model, 4x[2] + 3z[2] == 7.0)
 @constraint(model, 2x[1] + 3z[1] <= 5.0)
 
-# Linking constraints (touch ≥2 blocks → routed to Bl/Dl automatically)
+# Linking constraints (touch >=2 blocks -> routed to Bl/Dl automatically)
 @constraint(model, x[1] + x[2] + y[1] + y[2] + z[2] + z[4] == 6.0)
 @constraint(model, x[1]        + y[1]        + z[3] + z[4] == 4.0)
 @constraint(model, x[1] + y[1] + z[1] <= 4.0)
 
 @objective(model, Min, 2x[1] + 2x[2] + 2y[1] + 2y[2] + sum(2z[i] for i in 1:4))
 
-# ── Solve via the standard JuMP entry point ───────────────────────────────────
+# Solve via the standard JuMP entry point
 rank == 0 && println("Solving via Model(PIPSIPMpp.Optimizer) / optimize!(model)...")
 optimize!(model)
 
-# ── Results ───────────────────────────────────────────────────────────────────
+# Results
 if rank == 0
     # Raw PIPS-IPM++ vectors behind the optimizer (same layout as the other tests).
     sol = PIPSIPMpp.raw_solution(unsafe_backend(model))
